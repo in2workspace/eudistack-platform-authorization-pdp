@@ -1,0 +1,93 @@
+matrix: platform.yaml
+
+callers:
+  platformAdmin:
+    tenant: acme
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: System, actions: [Administration] }]
+  platformAdminOnPlatform:
+    tenant: platform
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: System, actions: [Administration] }]
+  tenantAdmin:
+    tenant: acme
+    organization: VATES-GOVERNING
+    powers: [{ type: organization, domain: acme, function: Onboarding, actions: [Execute] }]
+  orgAdmin:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: domain, domain: acme, function: Onboarding, actions: [Execute] }]
+  user:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: []
+  certifier:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: domain, domain: acme, function: Certification, actions: [Attest] }]
+  otherDomainAdmin:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: organization, domain: globex, function: Onboarding, actions: [Execute] }]
+  uppercaseType:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: Organization, domain: acme, function: Onboarding, actions: [Execute] }]
+  domeAdmin:
+    tenant: dome-dev2
+    organization: VATES-SOUTH
+    powers: [{ type: organization, domain: Dome, function: Onboarding, actions: [Execute] }]
+  domeNameAdmin:
+    tenant: dome-dev2
+    organization: VATES-SOUTH
+    powers: [{ type: organization, domain: dome-dev2, function: Onboarding, actions: [Execute] }]
+
+cases:
+  - { id: tenant-mismatch, kind: action, tenant: globex, caller: tenantAdmin, action: C1,
+      expect: { allowed: false, reason: tenant_mismatch } }
+  - { id: tenant-mismatch-platform-admin, kind: action, tenant: globex, caller: platformAdmin, action: C1,
+      expect: { allowed: false, reason: tenant_mismatch } }
+  - { id: same-power-domain-does-not-share-tokens, kind: action, tenant: dome-dev3, powerDomain: DOME,
+      caller: domeAdmin, action: C1, expect: { allowed: false, reason: tenant_mismatch } }
+  - { id: configured-power-domain, kind: action, tenant: dome-dev2, powerDomain: DOME, caller: domeAdmin, action: K2,
+      expect: { allowed: true, userType: tenant_admin } }
+  - { id: tenant-name-is-not-the-configured-domain, kind: action, tenant: dome-dev2, powerDomain: DOME,
+      caller: domeNameAdmin, action: K2, expect: { allowed: false, userType: user } }
+  - { id: no-power-domain-uses-tenant-name, kind: action, tenant: dome-dev2, caller: domeNameAdmin, action: K2,
+      expect: { allowed: true, userType: tenant_admin } }
+  - { id: platform-power-domain-is-ignored, kind: action, tenant: dome-dev2, powerDomain: EUDISTACK,
+      caller: domeNameAdmin, action: K2, expect: { allowed: true, userType: tenant_admin } }
+  - { id: unreadable-power-domain, kind: action, tenant: acme, unavailable: true, caller: tenantAdmin, action: C1,
+      expect: { allowed: false, reason: power_domain_unavailable } }
+  - { id: power-of-another-tenant-domain, kind: action, tenant: acme, caller: otherDomainAdmin, action: C1,
+      expect: { allowed: false, userType: user } }
+  - { id: uppercase-type-is-not-recognized, kind: action, tenant: acme, caller: uppercaseType, action: C1,
+      expect: { allowed: false, userType: user } }
+  - { id: org-admin-cannot-change-catalogue, kind: action, tenant: acme, caller: orgAdmin, action: K2,
+      expect: { allowed: false, reason: insufficient_permission } }
+  - { id: org-admin-cannot-issue-for-another, kind: issuance, tenant: acme, caller: orgAdmin,
+      organization: VATES-NORTH, expect: { allowed: false, reason: insufficient_permission, action: E2 } }
+  - { id: org-admin-revokes-own, kind: action, tenant: acme, caller: orgAdmin, action: R1,
+      resourceOrganization: VATES-SOUTH, expect: { allowed: true, scope: own_organization } }
+  - { id: org-admin-cannot-revoke-other, kind: action, tenant: acme, caller: orgAdmin, action: R1,
+      resourceOrganization: VATES-NORTH, expect: { allowed: false, reason: out_of_scope } }
+  - { id: user-has-no-administration, kind: action, tenant: acme, caller: user, action: C1,
+      expect: { allowed: false, reason: insufficient_permission, userType: user } }
+  - { id: platform-admin-inside-tenant, kind: action, tenant: acme, caller: platformAdmin, action: R1,
+      resourceOrganization: VATES-NORTH, expect: { allowed: true, userType: platform_admin, securityAction: true } }
+  - { id: platform-admin-reads-from-platform, kind: action, tenant: platform, caller: platformAdminOnPlatform,
+      action: C1, expect: { allowed: true, securityAction: false } }
+  - { id: platform-admin-cannot-write-from-platform, kind: action, tenant: platform, caller: platformAdminOnPlatform,
+      action: K2, expect: { allowed: false, reason: platform_tenant_read_only } }
+  - { id: certification-needs-its-power, kind: issuance, tenant: acme, caller: tenantAdmin,
+      attestationType: "gx:LabelCredential", expect: { allowed: false, reason: missing_required_power, action: E6 } }
+  - { id: certifier-certifies, kind: issuance, tenant: acme, caller: certifier,
+      attestationType: "gx:LabelCredential", expect: { allowed: true, userType: user, action: E6 } }
+  - { id: certifier-cannot-hand-out-powers, kind: issuance, tenant: acme, caller: certifier,
+      attestationType: "gx:LabelCredential",
+      powers: [{ type: domain, domain: acme, function: Marketing, actions: [Read] }],
+      expect: { allowed: false, reason: insufficient_permission, action: E1 } }
+  - { id: unknown-action, kind: action, tenant: acme, caller: tenantAdmin, action: ZZ,
+      expect: { allowed: false, reason: unknown_action } }
+  - { id: resource-without-organization-is-nobodys, kind: action, tenant: acme, caller: orgAdmin, action: R1,
+      resourceId: process-1, expect: { allowed: false, reason: out_of_scope } }

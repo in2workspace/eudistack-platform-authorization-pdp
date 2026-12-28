@@ -1,0 +1,30 @@
+matrix: platform.yaml
+
+callers:
+  opsReader:
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: ops, actions: [Read] }]
+  opsWriter:
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: ops, actions: [Write] }]
+  tasksReader:
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: tasks, actions: [Read] }]
+  tasksWriter:
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: tasks, actions: [Write] }]
+
+cases:
+  - { id: w1-allowed, kind: action, caller: opsReader, action: W1, expect: { allowed: true } }
+  - { id: w1-without-power, kind: action, caller: tasksReader, action: W1,
+      expect: { allowed: false, reason: missing_required_power } }
+  - { id: w2-allowed, kind: action, caller: opsWriter, action: W2, expect: { allowed: true } }
+  - { id: w2-read-is-not-write, kind: action, caller: opsReader, action: W2, expect: { allowed: false } }
+  - { id: w3-allowed, kind: action, caller: opsWriter, action: W3, expect: { allowed: true } }
+  - { id: w3-read-is-not-enough, kind: action, caller: opsReader, action: W3, expect: { allowed: false } }
+  - { id: w4-allowed, kind: action, caller: tasksReader, action: W4, expect: { allowed: true } }
+  - { id: w4-without-power, kind: action, caller: opsReader, action: W4, expect: { allowed: false } }
+  - { id: w5-allowed, kind: action, caller: tasksWriter, action: W5, expect: { allowed: true } }
+  - { id: w5-read-is-not-write, kind: action, caller: tasksReader, action: W5, expect: { allowed: false } }
+  - { id: tenant-action-needs-a-tenant, kind: action, caller: opsReader, action: C1,
+      expect: { allowed: false, reason: tenant_mismatch } }

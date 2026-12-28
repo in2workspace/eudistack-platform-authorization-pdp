@@ -1,0 +1,240 @@
+# Platform action matrix.
+# Annex of the prd.md of the functionality "Autorización por poderes" (EUD-253).
+# Each service decides its own actions with the rows that concern it.
+#
+# Describes the target state in a format the system can read. The tool that applies it
+# is chosen by the Tech Lead; this file is the definition of the rules.
+#
+# Scope values:
+#   any_organization  any organization of the request's tenant
+#   own_organization  only the organization represented by the caller's attestation
+#   deny              not allowed
+#   allow             allowed on a tenant resource that belongs to no organization
+#
+# requires_power: the action also needs that power, whatever the user type.
+# power_exempt:   user types that do not need requires_power.
+# read_only:      the action is also allowed to whoever holds a power of read_only_powers, whatever
+#                 the user type: any_organization with type organization, own_organization with
+#                 type domain (only_organization: true limits it to type organization). When the
+#                 user type also allows it, the wider scope wins.
+#
+# {tenant} resolves to the power domain recognised by the request's tenant (platform model MP-02,
+# MP-12). A tenant recognises one power domain: by default its own name, or a configured one
+# (dome-dev2 recognises DOME). Compared case-insensitive.
+# The request's tenant comes from the X-Tenant header.
+#
+# The organization of an issued attestation is set at issuance and stored with it: the caller's
+# organization or, when a tenant administrator indicates another organization of the tenant in the
+# request (action E2), that one. The attestation content never takes part in a decision.
+
+version: 1
+
+# Functions whose powers of type domain only the tenant administrator grants (FR-10, rule E5).
+# Certification is always reserved. Each environment adds the functions of its ecosystems,
+# for example CustomerCare and Legal for DOME.
+tenant_admin_only_functions: [Certification, CustomerCare, Legal]
+
+# Powers that only open read actions (FR-16, actions with read_only). Empty in the product.
+# Each environment declares its own, for example { function: CustomerCare, action: Read } for DOME.
+read_only_powers:
+  - { function: CustomerCare, action: Read }
+
+user_types:
+  platform_admin:
+    name: Platform administrator
+    recognized_by:
+      - { type: organization, domain: EUDISTACK, function: System, action: Administration }
+    # Inside a tenant it acts as that tenant's administrator, with the same checks.
+    acts_as: tenant_admin
+    # From the platform tenant it can only perform actions that do not write.
+    platform_tenant: read_only
+    security_trace: true
+
+  tenant_admin:
+    name: Tenant administrator
+    recognized_by:
+      - { type: organization, domain: "{tenant}", function: Onboarding, action: Execute }
+
+  organization_admin:
+    name: Organization administrator
+    recognized_by:
+      - { type: domain, domain: "{tenant}", function: Onboarding, action: Execute }
+
+  user:
+    name: User
+    # Attestation of the tenant without any of the powers above.
+    recognized_by: []
+
+# Recognition order: the first type whose power the attestation holds.
+recognition_order: [platform_admin, tenant_admin, organization_admin, user]
+
+actions:
+  # Issuance
+  - id: E1
+    name: Issue an attestation for one's own organization
+    writes: true
+    scope: { platform_admin: own_organization, tenant_admin: own_organization, organization_admin: own_organization, user: deny }
+
+  - id: E2
+    name: Issue an attestation for another organization of the tenant
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  - id: E3
+    name: Grant the power to administer an organization
+    writes: true
+    grants: { type: domain, domain: "{tenant}", function: Onboarding, action: Execute }
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  - id: E4
+    name: Grant the power to administer the tenant
+    writes: true
+    grants: { type: organization, domain: "{tenant}", function: Onboarding, action: Execute }
+    # Exception: only the platform administrator, even though it acts as a tenant administrator.
+    scope: { platform_admin: any_organization, tenant_admin: deny, organization_admin: deny, user: deny }
+
+  - id: E5
+    name: Grant a power of type domain of a function reserved to the tenant administrator (any action)
+    writes: true
+    grants: { type: domain, domain: "{tenant}", function: "{tenant_admin_only_functions}", action: "*" }
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  - id: E6
+    name: Issue a product certification
+    writes: true
+    # Does not depend on the user type: holding this power is enough. The organization is the domain.
+    requires_power: { type: domain, domain: "{tenant}", function: Certification, action: Attest }
+    # Attestation types that are product certifications, by type identifier.
+    attestation_types: ["gx:LabelCredential"]
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: any_organization, user: any_organization }
+
+  - id: E9
+    name: Grant a power whose domain is not the tenant (e.g. the platform administrator's)
+    writes: true
+    # A power never leaves its domain: only the platform administrator can grant one outside the tenant.
+    grants_outside_tenant: true
+    scope: { platform_admin: any_organization, tenant_admin: deny, organization_admin: deny, user: deny }
+
+  - id: E10
+    name: Grant any other power of type organization over the tenant
+    writes: true
+    # E4 takes precedence for Onboarding. The organization administrator only grants powers of type
+    # domain of the tenant other than those of E3 and E5, with the base rule of issuance (E1).
+    grants: { type: organization, domain: "{tenant}", function: "*", action: "*" }
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  - id: E7
+    name: Withdraw a draft issuance process
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+
+  - id: E8
+    name: View the attestation types and delivery modes enabled in the tenant
+    writes: false
+    # The issuance form belongs to the tenant: anyone who can issue can use it.
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: deny }
+
+  # Query
+  - id: C1
+    name: View the list and detail of issued attestations
+    writes: false
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+    read_only: true
+
+  - id: C2
+    name: Query a person's attestations from a system
+    writes: false
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+    read_only: true
+
+  # Lifecycle
+  - id: R1
+    name: Revoke an attestation
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+
+  - id: R2
+    name: Archive a finished process (withdrawn, revoked or expired)
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+
+  # Information
+  - id: I1
+    name: Receive or query issuance and revocation events
+    writes: false
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: own_organization, user: deny }
+    read_only: true
+
+  # Configuration
+  - id: K1
+    name: View the full attestation catalog, including types not enabled in the tenant
+    writes: false
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+    read_only: { only_organization: true }
+
+  - id: K2
+    name: Change the tenant's attestation catalogue
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  # Attestation types (Attestation Registry)
+  - id: T1
+    name: Define, validate and publish the tenant's attestation types
+    writes: true
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: deny, user: deny }
+
+  # Audit (API de auditoría, EUD-329)
+  - id: A1
+    name: Record audit events
+    writes: true
+    # Only systems of the platform. Does not allow querying.
+    requires_power: { type: organization, domain: EUDISTACK, function: Audit, action: Write }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
+
+  - id: A2
+    name: Query the audit events of the whole tenant
+    writes: false
+    requires_power: { type: organization, domain: "{tenant}", function: Audit, action: Read }
+    power_exempt: [platform_admin]
+    scope: { platform_admin: any_organization, tenant_admin: any_organization, organization_admin: any_organization, user: any_organization }
+
+  - id: A3
+    name: Query the audit events of one's own organization
+    writes: false
+    requires_power: { type: domain, domain: "{tenant}", function: Audit, action: Read }
+    scope: { platform_admin: own_organization, tenant_admin: own_organization, organization_admin: own_organization, user: own_organization }
+
+  # Workspace (internal tool of the platform team, one instance per environment)
+  # It has no tenant: the powers are of the platform (domain EUDISTACK) and the Workspace also
+  # requires the caller's organization to be the platform operator's, which it takes from its own
+  # configuration. Documentation and training need no power.
+  - id: W1
+    name: Read the environment's operation (parameters, files, tenants)
+    writes: false
+    requires_power: { type: organization, domain: EUDISTACK, function: ops, action: Read }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
+
+  - id: W2
+    name: Change the environment's operation (create, change, delete, import)
+    writes: true
+    requires_power: { type: organization, domain: EUDISTACK, function: ops, action: Write }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
+
+  - id: W3
+    name: Reveal or export the value of a secret parameter
+    writes: false
+    # Always audited as a security action.
+    requires_power: { type: organization, domain: EUDISTACK, function: ops, action: Write }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
+
+  - id: W4
+    name: Read the team's tasks, hours and goals
+    writes: false
+    requires_power: { type: organization, domain: EUDISTACK, function: tasks, action: Read }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
+
+  - id: W5
+    name: Change the team's tasks, hours and goals
+    writes: true
+    requires_power: { type: organization, domain: EUDISTACK, function: tasks, action: Write }
+    scope: { platform_admin: allow, tenant_admin: allow, organization_admin: allow, user: allow }
