@@ -1,0 +1,56 @@
+matrix: dome.yaml
+
+callers:
+  platformAdmin:
+    tenant: acme
+    organization: VATES-PLATFORM
+    powers: [{ type: organization, domain: EUDISTACK, function: System, actions: [Administration] }]
+  tenantAdmin:
+    tenant: acme
+    organization: VATES-GOVERNING
+    powers: [{ type: organization, domain: acme, function: Onboarding, actions: [Execute] }]
+  orgAdmin:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: domain, domain: acme, function: Onboarding, actions: [Execute] }]
+
+cases:
+  - { id: tenant-admin-cannot-grant-tenant-admin, kind: issuance, tenant: acme, caller: tenantAdmin,
+      powers: [{ type: organization, domain: acme, function: Onboarding, actions: [Execute] }],
+      expect: { allowed: false, reason: grant_not_allowed, action: E4 } }
+  - { id: platform-admin-grants-tenant-admin, kind: issuance, tenant: acme, caller: platformAdmin,
+      powers: [{ type: organization, domain: acme, function: Onboarding, actions: [Execute] }],
+      expect: { allowed: true } }
+  - { id: org-admin-cannot-grant-tenant-audit, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: organization, domain: acme, function: Audit, actions: [Read] }],
+      expect: { allowed: false, action: E10 } }
+  - { id: tenant-admin-grants-tenant-audit, kind: issuance, tenant: acme, caller: tenantAdmin,
+      powers: [{ type: organization, domain: acme, function: Audit, actions: [Read] }], expect: { allowed: true } }
+  - { id: org-admin-grants-organization-audit, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: Audit, actions: [Read] }], expect: { allowed: true } }
+  - { id: tenant-admin-cannot-grant-platform-power, kind: issuance, tenant: acme, caller: tenantAdmin,
+      powers: [{ type: organization, domain: EUDISTACK, function: System, actions: [Administration] }],
+      expect: { allowed: false, action: E9 } }
+  - { id: org-admin-cannot-grant-legal, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: Legal, actions: [Attest] }],
+      expect: { allowed: false, action: E5 } }
+  - { id: lowercase-legal-is-still-reserved, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: legal, actions: [Attest] }],
+      expect: { allowed: false, action: E5 } }
+  - { id: org-admin-cannot-grant-certification-read, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: Certification, actions: [Read] }],
+      expect: { allowed: false, action: E5 } }
+  - { id: tenant-admin-grants-reserved, kind: issuance, tenant: acme, caller: tenantAdmin,
+      powers: [{ type: domain, domain: acme, function: Legal, actions: [Attest] }], expect: { allowed: true } }
+  - { id: org-admin-grants-new-domain-power, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: Marketing, actions: [Read] }], expect: { allowed: true } }
+  - { id: org-admin-cannot-grant-organization-power, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: organization, domain: acme, function: CustomerCare, actions: [Read] }],
+      expect: { allowed: false, action: E10 } }
+  - { id: one-refused-power-denies-all, kind: issuance, tenant: acme, caller: orgAdmin,
+      powers: [{ type: domain, domain: acme, function: Marketing, actions: [Read] },
+               { type: domain, domain: acme, function: Onboarding, actions: [Execute] }],
+      expect: { allowed: false, action: E3 } }
+  - { id: unsupported-power-type, kind: issuance, tenant: acme, caller: platformAdmin,
+      powers: [{ type: tenant, domain: acme, function: Onboarding, actions: [Execute] }],
+      expect: { allowed: false, reason: unsupported_power_type } }

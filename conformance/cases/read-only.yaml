@@ -1,0 +1,43 @@
+matrix: dome.yaml
+
+callers:
+  tenantReader:
+    tenant: acme
+    organization: VATES-SUPPORT
+    powers: [{ type: organization, domain: acme, function: CustomerCare, actions: [Read] }]
+  organizationReader:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: domain, domain: acme, function: CustomerCare, actions: [Read] }]
+  adminAndReader:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers:
+      - { type: domain, domain: acme, function: Onboarding, actions: [Execute] }
+      - { type: organization, domain: acme, function: CustomerCare, actions: [Read] }
+  marketingReader:
+    tenant: acme
+    organization: VATES-SOUTH
+    powers: [{ type: domain, domain: acme, function: Marketing, actions: [Read] }]
+
+cases:
+  - { id: tenant-reader-lists-everything, kind: action, tenant: acme, caller: tenantReader, action: C1,
+      resourceOrganization: VATES-NORTH, expect: { allowed: true, scope: any_organization } }
+  - { id: tenant-reader-sees-full-catalogue, kind: action, tenant: acme, caller: tenantReader, action: K1,
+      expect: { allowed: true } }
+  - { id: tenant-reader-cannot-revoke, kind: action, tenant: acme, caller: tenantReader, action: R1,
+      expect: { allowed: false } }
+  - { id: tenant-reader-cannot-change-catalogue, kind: action, tenant: acme, caller: tenantReader, action: K2,
+      expect: { allowed: false } }
+  - { id: tenant-reader-cannot-issue, kind: issuance, tenant: acme, caller: tenantReader,
+      expect: { allowed: false } }
+  - { id: organization-reader-lists-own, kind: action, tenant: acme, caller: organizationReader, action: C1,
+      resourceOrganization: VATES-SOUTH, expect: { allowed: true, scope: own_organization } }
+  - { id: organization-reader-cannot-see-other, kind: action, tenant: acme, caller: organizationReader, action: C1,
+      resourceOrganization: VATES-NORTH, expect: { allowed: false, reason: out_of_scope } }
+  - { id: organization-reader-has-no-full-catalogue, kind: action, tenant: acme, caller: organizationReader,
+      action: K1, expect: { allowed: false } }
+  - { id: wider-scope-wins, kind: action, tenant: acme, caller: adminAndReader, action: C1,
+      resourceOrganization: VATES-NORTH, expect: { allowed: true, userType: organization_admin } }
+  - { id: unlisted-power-opens-nothing, kind: action, tenant: acme, caller: marketingReader, action: C1,
+      expect: { allowed: false } }
