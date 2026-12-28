@@ -89,3 +89,5 @@ cases:
       expect: { allowed: false, reason: insufficient_permission, action: E1 } }
   - { id: unknown-action, kind: action, tenant: acme, caller: tenantAdmin, action: ZZ,
       expect: { allowed: false, reason: unknown_action } }
+  - { id: resource-without-organization-is-nobodys, kind: action, tenant: acme, caller: orgAdmin, action: R1,
+      resourceId: process-1, expect: { allowed: false, reason: out_of_scope } }

@@ -62,7 +62,8 @@ MatrixProvider bundled = () -> snapshot;
 3. The user type is the first of `recognition_order` whose power the caller holds.
 4. The action gives that user type a scope; `requires_power` is checked unless `power_exempt`.
 5. On a `read_only` action, a read-only power can widen the scope.
-6. The resource is inside the scope.
+6. The resource is inside the scope. A resource with an id and no organization is outside every
+   `own_organization` scope; pass no id only when there is no resource yet, as in a listing.
 
 `Decision.evaluatedPower()` is the power that allowed the action, the required one that was missing, or the
 granted one that was refused.
@@ -78,8 +79,9 @@ case; using a power does not, except for the domain.
 
 `FileMatrixProvider` checks the file every 2 seconds and applies it only if its SHA-256 changed and it is valid.
 It rejects unknown or duplicated keys, a missing required action, grant rules `E3`, `E4`, `E5`, `E9` or `E10` that
-are not the platform's, `Certification` not reserved, `read_only` on an action that writes, and a platform user
-type that is not traced or not read-only in the platform tenant.
+are not the platform's, any other action that grants, `E6` without `attestation_types` or its `Certification ·
+Attest` power, an action open to `user` that requires no power, `Certification` not reserved, `read_only` on an
+action that writes, and a platform user type that is not traced or not read-only in the platform tenant.
 
 ## Common cases
 
@@ -91,5 +93,8 @@ type that is not traced or not read-only in the platform tenant.
 ./gradlew check
 ./gradlew publishToMavenLocal && ./gradlew -p samples/consumer run
 ```
+
+The sample takes the library from the local Maven repository, or, when `GITHUB_TOKEN` is set, only from GitHub
+Packages: run it that way, with `--refresh-dependencies`, to check a published version.
 
 A tag `v<version>` on a commit of `main` publishes to GitHub Packages.

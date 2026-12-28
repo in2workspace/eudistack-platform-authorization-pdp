@@ -79,21 +79,23 @@ public final class FileMatrixProvider implements MatrixProvider, AutoCloseable {
         if (digest.equals(lastSeenDigest)) {
             return;
         }
-        lastSeenDigest = digest;
+        // The digest is recorded once the content has an outcome, so a check that failed half way is retried.
         try {
             MatrixSnapshot reloaded = parser.parse(content);
             current.set(reloaded);
+            lastSeenDigest = digest;
             notifyLoaded(reloaded);
         } catch (InvalidMatrixException e) {
+            lastSeenDigest = digest;
             reject(Rejection.INVALID, digest, e);
         }
     }
 
-    /** An exception out of a scheduled task would cancel every later check. */
-    private void reloadSafely() {
+    /** Anything thrown out of a scheduled task, an {@link Error} too, would silently cancel every later check. */
+    void reloadSafely() {
         try {
             reloadIfChanged();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             LOG.error("Failed to check the authorization matrix {}", path, e);
         }
     }

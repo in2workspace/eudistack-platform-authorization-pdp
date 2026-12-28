@@ -9,7 +9,7 @@ plugins {
 group = "com.eudistack"
 version = "1.0.0"
 
-val jacksonVersion = "2.19.4"
+val jacksonVersion = "2.21.10"
 val slf4jVersion = "2.0.17"
 
 java {

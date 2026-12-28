@@ -19,6 +19,7 @@ import static com.eudistack.authorization.pdp.Fixtures.edit;
 import static com.eudistack.authorization.pdp.Fixtures.platformMatrix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class FileMatrixProviderTest {
 
@@ -178,6 +179,35 @@ class FileMatrixProviderTest {
                 provider.reloadIfChanged();
 
                 // Assert
+                assertThat(revokeScope(provider)).isEqualTo(Scope.DENY);
+            }
+        }
+
+        @Test
+        void reloadSafely_errorDuringACheck_doesNotEscapeAndLaterChangesStillApply() throws IOException {
+            // Arrange
+            Files.writeString(file(), platformMatrix());
+            MatrixLoadListener broken = new MatrixLoadListener() {
+                @Override
+                public void loaded(String source, MatrixSnapshot snapshot) {
+                    // Only the rejection fails.
+                }
+
+                @Override
+                public void rejected(String source, Rejection rejection, String sha256) {
+                    throw new StackOverflowError("audit client");
+                }
+            };
+            try (FileMatrixProvider provider = new FileMatrixProvider(file(), ISSUER_ACTIONS, broken)) {
+                Files.writeString(file(), "version: 1\n");
+
+                // Act
+                Throwable escaped = catchThrowable(provider::reloadSafely);
+                Files.writeString(file(), relaxed());
+                provider.reloadSafely();
+
+                // Assert
+                assertThat(escaped).isNull();
                 assertThat(revokeScope(provider)).isEqualTo(Scope.DENY);
             }
         }

@@ -1,6 +1,8 @@
 package com.eudistack.authorization.pdp.matrix;
 
+import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
@@ -34,6 +36,10 @@ public final class MatrixParser {
         AuthorizationMatrix matrix;
         try {
             matrix = YAML.readValue(content, AuthorizationMatrix.class);
+        } catch (JsonProcessingException e) {
+            // The full message of the parser quotes the file, which would end up in the log.
+            throw new InvalidMatrixException(
+                    "The matrix cannot be read" + position(e.getLocation()) + ": " + e.getOriginalMessage(), e);
         } catch (IOException | RuntimeException e) {
             throw new InvalidMatrixException("The matrix cannot be read: " + e.getMessage(), e);
         }
@@ -42,6 +48,10 @@ public final class MatrixParser {
         }
         MatrixValidator.validate(matrix, requiredActionIds);
         return new MatrixSnapshot(matrix, sha256(content));
+    }
+
+    private static String position(JsonLocation location) {
+        return location == null ? "" : " (line " + location.getLineNr() + ", column " + location.getColumnNr() + ")";
     }
 
     static String sha256(byte[] content) {

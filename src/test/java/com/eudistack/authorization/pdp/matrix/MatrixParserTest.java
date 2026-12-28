@@ -106,6 +106,25 @@ class MatrixParserTest {
                     .isInstanceOf(InvalidMatrixException.class);
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiterString = "->", value = {
+                "version: 1 -> versoin: 1",
+                "recognition_order: [platform_admin, -> recognition_order: [[platform_admin,"
+        })
+        void parse_rejectedMatrix_saysWhereWithoutQuotingTheFile(String from, String to) {
+            // Arrange
+            byte[] content = edit(platformMatrix(), from, to).getBytes(StandardCharsets.UTF_8);
+            MatrixParser parser = new MatrixParser(List.of());
+
+            // Act & Assert
+            assertThatThrownBy(() -> parser.parse(content))
+                    .isInstanceOf(InvalidMatrixException.class)
+                    .hasMessageContaining("line ")
+                    .satisfies(e -> assertThat(e.getMessage())
+                            .doesNotContain("Platform action matrix")
+                            .hasSizeLessThan(1000));
+        }
+
         @Test
         void parse_requiredActionMissing_isRejected() {
             // Arrange

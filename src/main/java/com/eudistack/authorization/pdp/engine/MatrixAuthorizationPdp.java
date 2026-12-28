@@ -186,8 +186,12 @@ public final class MatrixAuthorizationPdp implements AuthorizationPdp {
     }
 
     private static boolean isOutOfScope(Scope scope, Resource resource, Subject subject) {
-        if (scope != Scope.OWN_ORGANIZATION || resource == null || resource.organizationIdentifier() == null) {
+        if (scope != Scope.OWN_ORGANIZATION || resource == null) {
             return false;
+        }
+        // Only a resource without id is a listing: one that exists and names no organization is not the caller's.
+        if (resource.organizationIdentifier() == null) {
+            return resource.id() != null;
         }
         return !resource.organizationIdentifier().equals(subject.caller().organizationIdentifier());
     }

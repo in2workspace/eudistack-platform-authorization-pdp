@@ -1,5 +1,6 @@
 package com.eudistack.authorization.pdp.matrix;
 
+import com.eudistack.authorization.pdp.Scope;
 import com.eudistack.authorization.pdp.UserTypes;
 import com.eudistack.authorization.pdp.matrix.AuthorizationMatrix.ActionRule;
 import com.eudistack.authorization.pdp.matrix.AuthorizationMatrix.UserTypeRule;
@@ -14,13 +15,14 @@ import java.util.stream.Stream;
 
 /**
  * Rejects every omission or misspelling that would read as "allowed": the matrix is a security policy. The grant
- * rules {@code E3}, {@code E4}, {@code E5}, {@code E9} and {@code E10} must be exactly the platform's, because an
- * environment only changes the reserved functions and the read-only powers.
+ * rules {@code E3}, {@code E4}, {@code E5}, {@code E9} and {@code E10} must be exactly the platform's, and no other
+ * action may grant, because an environment only changes the reserved functions and the read-only powers.
  */
 final class MatrixValidator {
 
     private static final String RESERVED_FUNCTION = "Certification";
     private static final String OUTSIDE_TENANT_RULE = "E9";
+    private static final String PRODUCT_CERTIFICATION_RULE = "E6";
     private static final String ORGANIZATION = "organization";
     private static final String DOMAIN = "domain";
     private static final Map<String, PowerPattern> GRANT_RULES = Map.of(
@@ -29,6 +31,8 @@ final class MatrixValidator {
             "E5", new PowerPattern(DOMAIN, PowerPattern.TENANT_PLACEHOLDER, PowerPattern.RESERVED_FUNCTIONS,
                     PowerPattern.ANY),
             "E10", new PowerPattern(ORGANIZATION, PowerPattern.TENANT_PLACEHOLDER, PowerPattern.ANY, PowerPattern.ANY));
+    private static final PowerPattern CERTIFICATION_POWER =
+            new PowerPattern(DOMAIN, PowerPattern.TENANT_PLACEHOLDER, RESERVED_FUNCTION, "Attest");
 
     private MatrixValidator() {
     }
@@ -46,6 +50,7 @@ final class MatrixValidator {
             require(ids.contains(required), "The matrix has no rule for action " + required);
         }
         validateGrantRules(matrix);
+        validateProductCertification(matrix);
         validateReservedFunctions(matrix);
         validateReadOnly(matrix);
     }
@@ -85,7 +90,10 @@ final class MatrixValidator {
         if (action.requiresPower() != null) {
             validateExactPattern(action.requiresPower(), "requires_power of " + action.id());
         }
-        require(action.grants() == null || isComplete(action.grants()), "Incomplete grants in action " + action.id());
+        // A plain user holds no administration power: the required one is all that protects what is open to it.
+        require(action.scopeOf(UserTypes.USER) == Scope.DENY
+                        || action.requiresPower() != null && !action.powerExempt().contains(UserTypes.USER),
+                "Action " + action.id() + " is open to the user type " + UserTypes.USER + " and must require a power");
         require(action.powerExempt().isEmpty() || action.requiresPower() != null,
                 "Action " + action.id() + " lists power_exempt and must state requires_power");
         require(userTypes.containsAll(action.powerExempt()),
@@ -100,6 +108,13 @@ final class MatrixValidator {
                 "Action " + id + " is required and must grant " + pattern));
         require(matrix.action(OUTSIDE_TENANT_RULE).map(ActionRule::grantsOutsideTenant).orElse(false),
                 "Action " + OUTSIDE_TENANT_RULE + " is required and must state grants_outside_tenant");
+        // The most specific rule wins, so one more grant rule could take a power away from the ones above.
+        matrix.actions().forEach(action -> {
+            require(action.grants() == null || GRANT_RULES.containsKey(action.id()),
+                    "Action " + action.id() + " cannot state grants");
+            require(!action.grantsOutsideTenant() || OUTSIDE_TENANT_RULE.equals(action.id()),
+                    "Action " + action.id() + " cannot state grants_outside_tenant");
+        });
         // Every power that makes somebody an administrator of the tenant has a rule saying who grants it.
         matrix.userTypes().values().stream()
                 .flatMap(rule -> rule.recognizedBy().stream())
@@ -107,6 +122,18 @@ final class MatrixValidator {
                 .forEach(pattern -> require(
                         matrix.actions().stream().anyMatch(action -> pattern.equals(action.grants())),
                         "No rule says who grants " + pattern));
+    }
+
+    /** Without its types or its power, a product certification would be issued as any other attestation. */
+    private static void validateProductCertification(AuthorizationMatrix matrix) {
+        require(matrix.action(PRODUCT_CERTIFICATION_RULE)
+                        .filter(rule -> CERTIFICATION_POWER.equals(rule.requiresPower()))
+                        .filter(rule -> rule.powerExempt().isEmpty())
+                        .filter(rule -> !rule.attestationTypes().isEmpty()
+                                && rule.attestationTypes().stream().allMatch(MatrixValidator::isText))
+                        .isPresent(),
+                "Action " + PRODUCT_CERTIFICATION_RULE + " is required, with attestation_types, no power_exempt and "
+                        + "requires_power " + CERTIFICATION_POWER);
     }
 
     private static void validateReservedFunctions(AuthorizationMatrix matrix) {

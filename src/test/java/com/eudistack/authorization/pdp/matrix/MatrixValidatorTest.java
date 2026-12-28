@@ -3,11 +3,14 @@ package com.eudistack.authorization.pdp.matrix;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static com.eudistack.authorization.pdp.Fixtures.edit;
@@ -71,7 +74,27 @@ class MatrixValidatorTest {
                         "    name: Revoke an attestation\n    power_exempt: [user]\n"),
                 change("power_exempt of an unknown type", "    power_exempt: [platform_admin]", "    power_exempt: [root]"),
                 change("attestation_types without requires_power",
-                        "    requires_power: { type: domain, domain: \"{tenant}\", function: Certification, action: Attest }\n", ""));
+                        "    requires_power: { type: domain, domain: \"{tenant}\", function: Certification, action: Attest }\n", ""),
+                change("E6 without attestation_types", "    attestation_types: [\"gx:LabelCredential\"]\n", ""),
+                change("E6 with a blank attestation type", "[\"gx:LabelCredential\"]", "[\"\"]"),
+                change("E6 requiring another power", "function: Certification, action: Attest",
+                        "function: Certification, action: Read"),
+                change("E6 exempting a user type", "    name: Issue a product certification\n",
+                        "    name: Issue a product certification\n    power_exempt: [organization_admin]\n"),
+                change("one more grant rule", "  - id: K2\n",
+                        "  - id: E11\n    name: Grant Legal\n    writes: true\n    grants: { type: domain, "
+                                + "domain: \"{tenant}\", function: Legal, action: Attest }\n    scope: { platform_admin: "
+                                + "any_organization, tenant_admin: any_organization, organization_admin: any_organization, "
+                                + "user: deny }\n  - id: K2\n"),
+                change("one more rule granting outside the tenant", "    name: Revoke an attestation\n",
+                        "    name: Revoke an attestation\n    grants_outside_tenant: true\n"),
+                change("platform action without requires_power",
+                        "    requires_power: { type: organization, domain: EUDISTACK, function: Audit, action: Write }\n",
+                        ""),
+                change("tenant action without requires_power",
+                        "    requires_power: { type: domain, domain: \"{tenant}\", function: Audit, action: Read }\n", ""),
+                change("plain user exempt from the power of an action open to it", "    power_exempt: [platform_admin]",
+                        "    power_exempt: [platform_admin, user]"));
     }
 
     private static Arguments change(String name, String from, String to) {
@@ -102,6 +125,18 @@ class MatrixValidatorTest {
             assertThatThrownBy(() -> snapshot(content))
                     .isInstanceOf(InvalidMatrixException.class)
                     .hasMessageContaining("Action " + id + " is required");
+        }
+
+        @Test
+        void validate_productCertificationRuleMissing_isRejectedEvenIfTheServiceDoesNotDeclareIt() {
+            // Arrange
+            byte[] content = edit(platformMatrix(), "  - id: E6\n", "  - id: X6\n").getBytes(StandardCharsets.UTF_8);
+            MatrixParser parser = new MatrixParser(List.of());
+
+            // Act & Assert
+            assertThatThrownBy(() -> parser.parse(content))
+                    .isInstanceOf(InvalidMatrixException.class)
+                    .hasMessageContaining("Action E6 is required");
         }
     }
 }

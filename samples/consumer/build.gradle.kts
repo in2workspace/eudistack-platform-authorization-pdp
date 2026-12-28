@@ -10,10 +10,9 @@ java {
 }
 
 repositories {
-    // Where `./gradlew publishToMavenLocal` leaves the library. GitHub Packages asks for a token even for a
-    // public package, so it is only added when there is one.
-    mavenLocal()
-    mavenCentral()
+    // With a token the library comes from GitHub Packages, which asks for one even for a public package: a copy
+    // in the local repository must not stand in for the published one. Without it, from where
+    // `./gradlew publishToMavenLocal` leaves it.
     if (System.getenv("GITHUB_TOKEN") != null) {
         maven {
             url = uri("https://maven.pkg.github.com/in2workspace/eudistack-platform-authorization-pdp")
@@ -22,7 +21,10 @@ repositories {
                 password = System.getenv("GITHUB_TOKEN")
             }
         }
+    } else {
+        mavenLocal()
     }
+    mavenCentral()
 }
 
 dependencies {

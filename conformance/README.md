@@ -20,7 +20,7 @@ language-specific tags) and are published as `com.eudistack:authorization-pdp:<v
 | `cases[].tenant` | Tenant of the request; absent for a request without tenant |
 | `cases[].powerDomain` | Configured power domain; absent when not configured; `unavailable: true` when unreadable |
 | `cases[].caller` | Name in `callers` |
-| `cases[].action`, `resourceOrganization` | For `action` |
+| `cases[].action`, `resourceId`, `resourceOrganization` | For `action`. A resource with an id and no organization is outside every `own_organization` scope; with neither, there is no resource yet, as in a listing |
 | `cases[].attestationType`, `organization`, `powers` | For `issuance` |
 | `cases[].expect` | Only the keys present are checked: `allowed`, `reason`, `userType`, `action`, `scope`, `securityAction` |
 

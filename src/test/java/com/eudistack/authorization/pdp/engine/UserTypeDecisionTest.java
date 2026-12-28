@@ -115,6 +115,45 @@ class UserTypeDecisionTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"R1", "E7", "R2", "C1"})
+        void decide_resourceWithoutOrganization_isOutOfScopeForTheOrganizationAdmin(String actionId) {
+            // Arrange
+            ActionRequest request = new ActionRequest(subject(organizationAdmin()), actionId,
+                    new Resource("process-1", null));
+
+            // Act
+            Decision decision = pdp.decide(request);
+
+            // Assert
+            assertThat(decision.reason()).isEqualTo(DenialReason.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void decide_listingWithoutResourceId_allowsTheOrganizationAdmin() {
+            // Arrange
+            ActionRequest request = new ActionRequest(subject(organizationAdmin()), "C1", new Resource(null, null));
+
+            // Act
+            Decision decision = pdp.decide(request);
+
+            // Assert
+            assertThat(decision.allowed()).isTrue();
+            assertThat(decision.scope()).isEqualTo(Scope.OWN_ORGANIZATION);
+        }
+
+        @Test
+        void decide_resourceWithoutOrganization_stillAllowsTheTenantAdmin() {
+            // Arrange
+            ActionRequest request = new ActionRequest(subject(tenantAdmin()), "R1", new Resource("process-1", null));
+
+            // Act
+            Decision decision = pdp.decide(request);
+
+            // Assert
+            assertThat(decision.allowed()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"R1", "E7", "R2", "C1"})
         void decide_organizationAdminOnItsOwnOrganization_allows(String actionId) {
             // Arrange
             Caller caller = organizationAdmin();

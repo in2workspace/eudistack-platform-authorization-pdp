@@ -71,7 +71,8 @@ class ConformanceCasesTest {
         }
         assertThat(kind).isEqualTo("action");
         String organization = text(testCase, "resourceOrganization");
-        Resource resource = organization == null ? null : new Resource(null, organization);
+        String resourceId = text(testCase, "resourceId");
+        Resource resource = organization == null && resourceId == null ? null : new Resource(resourceId, organization);
         return pdp.decide(new ActionRequest(subject, testCase.path("action").asText(), resource));
     }
 
